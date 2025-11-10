@@ -1,0 +1,76 @@
+-- CombatServer.lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+-- RemoteEvent
+local RequestAttack = Instance.new("RemoteEvent")
+RequestAttack.Name = "RequestAttack"
+RequestAttack.Parent = ReplicatedStorage
+
+local MAX_CLIENT_DAMAGE = 100
+local MAX_ATTACK_RANGE = 50
+
+-- Validasi karakter
+local function isValidCharacter(char)
+    return char and char:IsA("Model") and char:FindFirstChild("Humanoid")
+end
+
+-- Double Damage multiplier
+local function getDoubleDamageMultiplier(player)
+    local dd = player:FindFirstChild("DoubleDamage")
+    if dd and dd:IsA("BoolValue") and dd.Value then
+        return 2
+    end
+    return 1
+end
+
+-- Event handler
+local function onRequestAttack(player, targetCharacter, clientDamage)
+    if not player or not player:IsA("Player") then return end
+    if not isValidCharacter(targetCharacter) then return end
+    if typeof(clientDamage) ~= "number" then return end
+
+    local baseDamage = math.clamp(clientDamage, 0, MAX_CLIENT_DAMAGE)
+    if targetCharacter == player.Character then return end
+
+    local attackerRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    local targetRoot = targetCharacter:FindFirstChild("HumanoidRootPart")
+    if not attackerRoot or not targetRoot then return end
+
+    local distance = (attackerRoot.Position - targetRoot.Position).Magnitude
+    if distance > MAX_ATTACK_RANGE then return end
+
+    local multiplier = getDoubleDamageMultiplier(player)
+    local finalDamage = baseDamage * multiplier
+
+    local humanoid = targetCharacter:FindFirstChild("Humanoid")
+    if humanoid and humanoid.Health > 0 then
+        humanoid:TakeDamage(finalDamage)
+    end
+end
+
+RequestAttack.OnServerEvent:Connect(onRequestAttack)
+
+-- Double Damage power-up
+local function giveDoubleDamage(player, duration)
+    if not player then return end
+    local dd = player:FindFirstChild("DoubleDamage")
+    if not dd then
+        dd = Instance.new("BoolValue")
+        dd.Name = "DoubleDamage"
+        dd.Value = false
+        dd.Parent = player
+    end
+
+    dd.Value = true
+    spawn(function()
+        wait(duration)
+        if dd then dd.Value = false end
+    end)
+end
+
+-- Beri power-up 10 detik saat player join
+Players.PlayerAdded:Connect(function(player)
+    wait(3)
+    giveDoubleDamage(player, 10)
+end)
